@@ -70,7 +70,7 @@ func buildChatContext(paths []string) string {
 
 func sendChat(conn *websocket.Conn, typ, text string) {
 	b, _ := json.Marshal(map[string]string{"type": typ, "text": text})
-	conn.WriteMessage(websocket.TextMessage, b)
+	_ = conn.WriteMessage(websocket.TextMessage, b)
 }
 
 func extractAttr(header, attr string) string {
@@ -90,11 +90,11 @@ func extractAttr(header, attr string) string {
 func writeFileTool(path, content string) error {
 	dir := filepath.Dir(path)
 	if dir != "." && dir != "/" {
-		if err := os.MkdirAll(dir, 0755); err != nil {
+		if err := os.MkdirAll(dir, 0755); err != nil { // #nosec G301 -- the agent creates directories in the user's workspace
 			return err
 		}
 	}
-	return os.WriteFile(path, []byte(content), 0644)
+	return os.WriteFile(path, []byte(content), 0644) // #nosec G306 -- the agent writes the user's project files
 }
 
 func readFileTool(path string) (string, error) {
@@ -110,6 +110,7 @@ func runCommandTool(cmdStr string) (string, error) {
 	if runtime.GOOS == "windows" {
 		cmd = exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", cmdStr)
 	} else {
+		// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command - Invoke runs the authenticated user's shell and commands by design
 		cmd = exec.Command("bash", "-c", cmdStr)
 	}
 	var out bytes.Buffer
@@ -120,11 +121,12 @@ func runCommandTool(cmdStr string) (string, error) {
 }
 
 func handleChatWS(w http.ResponseWriter, r *http.Request) {
+	// nosemgrep: go.gorilla.security.audit.websocket-missing-origin-check.websocket-missing-origin-check - wsUpgrader.CheckOrigin is allowedOrigin (terminal_session.go)
 	conn, err := wsUpgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	responseChan := make(chan string, 1)
 	msgChan := make(chan wsMessage)
@@ -248,6 +250,7 @@ func streamChatAgent(ctx context.Context, conn *websocket.Conn, question string,
 		args = append(args, paths...)
 		args = append(args, question)
 
+		// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command - Invoke runs the authenticated user's shell and commands by design
 		cmd := exec.CommandContext(ctx, config.JarvisPath, args...)
 		cmd.Dir = "."
 		var outBuf, errBuf bytes.Buffer
@@ -321,7 +324,7 @@ func streamChatAgent(ctx context.Context, conn *websocket.Conn, question string,
 		}
 
 		if resp.StatusCode != http.StatusOK {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			sendChat(conn, "error", fmt.Sprintf("AI error: HTTP %d", resp.StatusCode))
 			return
 		}
@@ -332,7 +335,7 @@ func streamChatAgent(ctx context.Context, conn *websocket.Conn, question string,
 		for scanner.Scan() {
 			select {
 			case <-ctx.Done():
-				resp.Body.Close()
+				_ = resp.Body.Close()
 				return
 			default:
 			}
@@ -354,10 +357,10 @@ func streamChatAgent(ctx context.Context, conn *websocket.Conn, question string,
 		}
 		if err := scanner.Err(); err != nil {
 			sendChat(conn, "error", "Stream read error: "+err.Error())
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			return
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close()
 
 		fullText := fullResponse.String()
 

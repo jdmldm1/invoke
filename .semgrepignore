@@ -1,0 +1,4 @@
+# Vendored third-party bundles (Monaco editor, xterm.js), minified upstream releases.
+web/vs/
+web/xterm.min.js
+web/xterm-addon-fit.min.js

@@ -44,9 +44,9 @@ func serveMonacoDiff(filePath string) {
 	if host := os.Getenv("INVOKE_HOST"); host != "" {
 		url := fmt.Sprintf("%s/open", host)
 		body, _ := json.Marshal(map[string]string{"type": "diff", "file": absPath})
-		resp, err := http.Post(url, "application/json", bytes.NewBuffer(body))
+		resp, err := http.Post(url, "application/json", bytes.NewBuffer(body)) // #nosec G107 G704 -- CLI hands the file to the running Invoke server
 		if err == nil && resp.StatusCode == 200 {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			fmt.Printf("Opened diff for %s in a new tab.\n", filepath.Base(absPath))
 			return
 		}
@@ -85,11 +85,13 @@ func serveMonacoDiff(filePath string) {
 		}{
 			FileName: filepath.Base(absPath),
 			Ext:      filepath.Ext(absPath),
-			Original: template.JS(origJSON),
-			Modified: template.JS(modJSON),
+			// nosemgrep: go.lang.security.audit.xss.template-html-does-not-escape.unsafe-template-type - json.Marshal output; it escapes <, > and & so it cannot close the script
+			Original: template.JS(origJSON), // #nosec G203 -- json.Marshal output; it escapes <, > and & so it cannot close the script
+			// nosemgrep: go.lang.security.audit.xss.template-html-does-not-escape.unsafe-template-type - json.Marshal output; it escapes <, > and & so it cannot close the script
+			Modified: template.JS(modJSON), // #nosec G203 -- json.Marshal output; it escapes <, > and & so it cannot close the script
 		}
 		w.Header().Set("Content-Type", "text/html")
-		t.Execute(w, data)
+		_ = t.Execute(w, data)
 	})
 
 	mux.HandleFunc("/save", func(w http.ResponseWriter, r *http.Request) {
@@ -100,7 +102,7 @@ func serveMonacoDiff(filePath string) {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		if err := os.WriteFile(absPath, []byte(payload.Content), 0644); err != nil {
+		if err := os.WriteFile(absPath, []byte(payload.Content), 0644); err != nil { // #nosec G306 -- saves the user's own file; existing files keep their mode
 			http.Error(w, err.Error(), 500)
 			return
 		}
@@ -116,15 +118,15 @@ func serveMonacoDiff(filePath string) {
 		}
 	})
 
-	server := &http.Server{Handler: mux}
+	server := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		fmt.Printf("Monaco Diff running at %s\nComparing: %s (vs HEAD)\nClose the browser tab when done.\n", url, absPath)
 		openBrowser(url)
-		server.Serve(listener)
+		_ = server.Serve(listener)
 	}()
 
 	<-shutdownCh
-	server.Close()
+	_ = server.Close()
 	fmt.Println("Diff viewer closed.")
 }
 
@@ -138,9 +140,9 @@ func serveMonacoEditor(filePath string) {
 	if host := os.Getenv("INVOKE_HOST"); host != "" {
 		url := fmt.Sprintf("%s/open", host)
 		body, _ := json.Marshal(map[string]string{"type": "edit", "file": absPath})
-		resp, err := http.Post(url, "application/json", bytes.NewBuffer(body))
+		resp, err := http.Post(url, "application/json", bytes.NewBuffer(body)) // #nosec G107 G704 -- CLI hands the file to the running Invoke server
 		if err == nil && resp.StatusCode == 200 {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			fmt.Printf("Opened edit for %s in a new tab.\n", filepath.Base(absPath))
 			return
 		}
@@ -177,10 +179,11 @@ func serveMonacoEditor(filePath string) {
 		}{
 			FileName: filepath.Base(absPath),
 			Ext:      filepath.Ext(absPath),
-			Content:  template.JS(jsonContent),
+			// nosemgrep: go.lang.security.audit.xss.template-html-does-not-escape.unsafe-template-type - json.Marshal output; it escapes <, > and & so it cannot close the script
+			Content: template.JS(jsonContent), // #nosec G203 -- json.Marshal output; it escapes <, > and & so it cannot close the script
 		}
 		w.Header().Set("Content-Type", "text/html")
-		t.Execute(w, data)
+		_ = t.Execute(w, data)
 	})
 
 	mux.HandleFunc("/save", func(w http.ResponseWriter, r *http.Request) {
@@ -191,7 +194,7 @@ func serveMonacoEditor(filePath string) {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		if err := os.WriteFile(absPath, []byte(payload.Content), 0644); err != nil {
+		if err := os.WriteFile(absPath, []byte(payload.Content), 0644); err != nil { // #nosec G306 -- saves the user's own file; existing files keep their mode
 			http.Error(w, err.Error(), 500)
 			return
 		}
@@ -207,16 +210,16 @@ func serveMonacoEditor(filePath string) {
 		}
 	})
 
-	server := &http.Server{Handler: mux}
+	server := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 
 	go func() {
 		fmt.Printf("Monaco Editor running at %s\nEditing: %s\nPress Ctrl+C in terminal to stop, or simply close the browser tab.\n", url, absPath)
 		openBrowser(url)
-		server.Serve(listener)
+		_ = server.Serve(listener)
 	}()
 
 	<-shutdownCh
-	server.Close()
+	_ = server.Close()
 	fmt.Println("Editor closed.")
 }
 
@@ -236,7 +239,7 @@ func openBrowser(url string) {
 		args = []string{url}
 	}
 
-	exec.Command(cmd, args...).Start()
+	_ = exec.Command(cmd, args...).Start()
 }
 
 func handleConverterRoute(w http.ResponseWriter, r *http.Request) {
@@ -246,7 +249,8 @@ func handleConverterRoute(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Converter template not found", 404)
 		return
 	}
-	w.Write(htmlBytes)
+	// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter - static embedded page, JSON, or HTML built from escaped and JSON-encoded values
+	_, _ = w.Write(htmlBytes)
 }
 
 func handleConverterRun(w http.ResponseWriter, r *http.Request) {
@@ -313,7 +317,7 @@ func handleSidebarInfo(w http.ResponseWriter, r *http.Request) {
 
 	packageJsonPath := filepath.Join(absDir, "package.json")
 	if f, err := os.Open(packageJsonPath); err == nil {
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		var pData struct {
 			Scripts map[string]string `json:"scripts"`
 		}
@@ -337,7 +341,7 @@ func handleSidebarInfo(w http.ResponseWriter, r *http.Request) {
 
 	makefileJsonPath := filepath.Join(absDir, "Makefile")
 	if f, err := os.Open(makefileJsonPath); err == nil {
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		b, _ := io.ReadAll(f)
 		content := string(b)
 
@@ -370,7 +374,7 @@ func handleSidebarInfo(w http.ResponseWriter, r *http.Request) {
 		res.Tasks = append(res.Tasks, SidebarTask{Name: "cargo build", Cmd: "cargo build"})
 	}
 
-	json.NewEncoder(w).Encode(res)
+	_ = json.NewEncoder(w).Encode(res)
 }
 
 type SearchResult struct {
@@ -418,7 +422,7 @@ func handleFS(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(out)
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 func handleFileSearch(w http.ResponseWriter, r *http.Request) {
@@ -537,7 +541,7 @@ func handleFileSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cleanFile := filepath.Clean(req.File)
-	if err := os.WriteFile(cleanFile, []byte(req.Content), 0644); err != nil {
+	if err := os.WriteFile(cleanFile, []byte(req.Content), 0644); err != nil { // #nosec G306 -- saves the user's own file; existing files keep their mode
 		http.Error(w, err.Error(), 500)
 		return
 	}

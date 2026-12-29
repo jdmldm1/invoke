@@ -11,12 +11,13 @@ _ptZFile="$HOME/.invoke_z.json"
 function Open-PtView() {
     local kind=$1
     local file=$2
-    local abs=$(readlink -f "$file" 2>/dev/null || echo "$PWD/$file")
+    local abs
+    abs=$(readlink -f "$file" 2>/dev/null || echo "$PWD/$file")
 
     if [ -n "$INVOKE_HOST" ]; then
         curl -s -X POST "$INVOKE_HOST/open" \
             -H "Content-Type: application/json" \
-            -d "{\"type\":\"$kind\",\"file\":\"$abs\"}" > /dev/null
+            -d "{\"type\":\"$kind\",\"file\":\"$abs\"}" >/dev/null
         if [ $? -eq 0 ]; then
             echo -e "\e[90mOpened $kind for $(basename "$abs") in a new tab.\e[0m"
             return
@@ -30,12 +31,12 @@ function Open-PtView() {
 function pt() {
     local sub=$1
     shift
-    
+
     case "$sub" in
-        help|term|explain|ask|commit|review|do|git|ports|env)
+        help | term | explain | ask | commit | review | do | git | ports | env)
             "$_ptBin" "$sub" "$@"
             ;;
-        edit|diff)
+        edit | diff)
             Open-PtView "$sub" "$1"
             ;;
         *)
@@ -83,10 +84,10 @@ function serve() {
     local port=${1:-8000}
     if command -v python3 &>/dev/null; then
         echo -e "\e[36mServing $PWD at http://localhost:$port (Ctrl+C to stop)\e[0m"
-        python3 -m http.server $port
+        python3 -m http.server "$port"
     elif command -v npx &>/dev/null; then
         echo -e "\e[36mServing via npx serve at port $port (Ctrl+C to stop)\e[0m"
-        npx --yes serve -l $port
+        npx --yes serve -l "$port"
     fi
 }
 
@@ -100,20 +101,22 @@ function json() {
 
 function mark() {
     local name=${1:-$(basename "$PWD")}
-    local tmp=$(mktemp)
+    local tmp
+    tmp=$(mktemp)
     if [ -f "$_ptMarks" ]; then
-        cat "$_ptMarks" > "$tmp"
+        cat "$_ptMarks" >"$tmp"
     else
-        echo "{}" > "$tmp"
+        echo "{}" >"$tmp"
     fi
-    jq --arg k "$name" --arg v "$PWD" '.[$k] = $v' "$tmp" > "$_ptMarks"
+    jq --arg k "$name" --arg v "$PWD" '.[$k] = $v' "$tmp" >"$_ptMarks"
     rm -f "$tmp"
     echo -e "\e[32mBookmarked '$name' -> $PWD\e[0m"
 }
 function j() {
     local name=$1
     if [ ! -f "$_ptMarks" ]; then return 1; fi
-    local target=$(jq -r ".\"$name\" // empty" "$_ptMarks")
+    local target
+    target=$(jq -r --arg n "$name" ".[\$n] // empty" "$_ptMarks")
     if [ -n "$target" ] && [ -d "$target" ]; then
         cd "$target"
     fi
@@ -127,7 +130,8 @@ function marks() {
 function z() {
     if [ -z "$1" ]; then return; fi
     if [ -f "$_ptMarks" ]; then
-        local target=$(jq -r --arg q "$1" 'to_entries | map(select(.key | contains($q))) | .[0].value // empty' "$_ptMarks")
+        local target
+        target=$(jq -r --arg q "$1" 'to_entries | map(select(.key | contains($q))) | .[0].value // empty' "$_ptMarks")
         if [ -n "$target" ] && [ -d "$target" ]; then
             cd "$target"
             return
@@ -141,7 +145,7 @@ _ptTrackDir() {
 
 _invoke_prompt() {
     local last_exit=$?
-    
+
     local r="\[\e[0m\]"
     local dim="\[\e[38;2;97;110;136m\]"
     local blue="\[\e[38;2;129;161;193m\]"
@@ -170,7 +174,8 @@ _invoke_prompt() {
     if command -v git >/dev/null 2>&1; then
         branchName=$(git branch --show-current 2>/dev/null)
         if [ -n "$branchName" ]; then
-            local status=$(git status --porcelain 2>/dev/null)
+            local status
+            status=$(git status --porcelain 2>/dev/null)
             if [ -n "$status" ]; then
                 dirtyFlag="1"
                 untracked=$(echo "$status" | grep -c "^??")
@@ -204,5 +209,5 @@ _invoke_prompt() {
 if [ -n "$BASH_VERSION" ]; then
     PROMPT_COMMAND="_invoke_prompt"
 elif [ -n "$ZSH_VERSION" ]; then
-    precmd() { _invoke_prompt }
+    precmd() { _invoke_prompt; }
 fi

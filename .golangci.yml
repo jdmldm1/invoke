@@ -1,0 +1,14 @@
+version: "2"
+linters:
+  enable:
+    - gosec
+  exclusions:
+    rules:
+      # Invoke is a terminal and code editor for its authenticated user: running the commands
+      # and opening the paths that user asks for is the product.
+      - linters: [gosec]
+        text: "G122|G204|G304|G702|G703"
+      # Win32 and pty syscalls take uintptr/uint16 arguments.
+      - linters: [gosec]
+        path: (platform_windows|pty_linux|tray_windows)\.go|cmd[\\/]invoke-app[\\/]main\.go
+        text: "G103|G115"

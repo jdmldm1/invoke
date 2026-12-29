@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type GitBranchInfo struct {
@@ -111,7 +112,7 @@ func handleGitBranches(w http.ResponseWriter, r *http.Request) {
 	cmd.Stdout = &stdout
 
 	if err := cmd.Run(); err != nil {
-		json.NewEncoder(w).Encode([]GitBranchInfo{})
+		_ = json.NewEncoder(w).Encode([]GitBranchInfo{})
 		return
 	}
 
@@ -137,7 +138,7 @@ func handleGitBranches(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	json.NewEncoder(w).Encode(branches)
+	_ = json.NewEncoder(w).Encode(branches)
 }
 
 func handleGitCheckout(w http.ResponseWriter, r *http.Request) {
@@ -162,7 +163,7 @@ func handleGitCheckout(w http.ResponseWriter, r *http.Request) {
 			cmdFallback.Dir = req.Dir
 			_ = cmdFallback.Run()
 		}
-		json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+		_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 		return
 	}
 
@@ -173,11 +174,11 @@ func handleGitCheckout(w http.ResponseWriter, r *http.Request) {
 
 	if err := cmd.Run(); err != nil {
 		w.WriteHeader(500)
-		json.NewEncoder(w).Encode(map[string]string{"error": stderr.String()})
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": stderr.String()})
 		return
 	}
 
-	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+	_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 }
 
 func handleGitCreateBranch(w http.ResponseWriter, r *http.Request) {
@@ -200,11 +201,11 @@ func handleGitCreateBranch(w http.ResponseWriter, r *http.Request) {
 
 	if err := cmd.Run(); err != nil {
 		w.WriteHeader(500)
-		json.NewEncoder(w).Encode(map[string]string{"error": stderr.String()})
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": stderr.String()})
 		return
 	}
 
-	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+	_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 }
 
 func getGitStatus(dir string) GitRepoStatus {
@@ -360,10 +361,11 @@ func serveGitOverview(dir string) {
 			Branch:    status.Branch,
 			Dir:       dir,
 			FileCount: len(files),
-			FilesJSON: template.JS(filesJSON),
+			// nosemgrep: go.lang.security.audit.xss.template-html-does-not-escape.unsafe-template-type - json.Marshal output; it escapes <, > and & so it cannot close the script
+			FilesJSON: template.JS(filesJSON), // #nosec G203 -- json.Marshal output; it escapes <, > and & so it cannot close the script
 		}
 		w.Header().Set("Content-Type", "text/html")
-		t.Execute(w, data)
+		_ = t.Execute(w, data)
 	})
 
 	shutdownCh := make(chan struct{})
@@ -375,15 +377,15 @@ func serveGitOverview(dir string) {
 		}
 	})
 
-	server := &http.Server{Handler: mux}
+	server := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		fmt.Printf("Git delta view running at %s\nBranch: %s  (%d changed file(s))\nClose the browser tab when done.\n", url, status.Branch, len(files))
 		openBrowser(url)
-		server.Serve(listener)
+		_ = server.Serve(listener)
 	}()
 
 	<-shutdownCh
-	server.Close()
+	_ = server.Close()
 	fmt.Println("Git view closed.")
 }
 
@@ -441,10 +443,11 @@ func handleGitOverviewRoute(w http.ResponseWriter, r *http.Request) {
 		Branch:    status.Branch,
 		Dir:       absDir,
 		FileCount: len(files),
-		FilesJSON: template.JS(filesJSON),
+		// nosemgrep: go.lang.security.audit.xss.template-html-does-not-escape.unsafe-template-type - json.Marshal output; it escapes <, > and & so it cannot close the script
+		FilesJSON: template.JS(filesJSON), // #nosec G203 -- json.Marshal output; it escapes <, > and & so it cannot close the script
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	t.Execute(w, data)
+	_ = t.Execute(w, data)
 }
 
 func handleGitStage(w http.ResponseWriter, r *http.Request) {
@@ -459,10 +462,10 @@ func handleGitStage(w http.ResponseWriter, r *http.Request) {
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		w.WriteHeader(500)
-		json.NewEncoder(w).Encode(map[string]string{"error": string(out)})
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": string(out)})
 		return
 	}
-	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+	_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 }
 
 func handleGitUnstage(w http.ResponseWriter, r *http.Request) {
@@ -477,10 +480,10 @@ func handleGitUnstage(w http.ResponseWriter, r *http.Request) {
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		w.WriteHeader(500)
-		json.NewEncoder(w).Encode(map[string]string{"error": string(out)})
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": string(out)})
 		return
 	}
-	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+	_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 }
 
 func handleGitCommit(w http.ResponseWriter, r *http.Request) {
@@ -497,8 +500,8 @@ func handleGitCommit(w http.ResponseWriter, r *http.Request) {
 	cmd.Dir = body.Dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		w.WriteHeader(500)
-		json.NewEncoder(w).Encode(map[string]string{"error": string(out)})
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": string(out)})
 		return
 	}
-	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+	_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 }

@@ -99,39 +99,39 @@ func wndProc(hWnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr {
 	switch msg {
 	case WM_CLOSE:
 		if isKeepAliveEnabled() {
-			showWindow.Call(uintptr(hWnd), 0)
+			_, _, _ = showWindow.Call(uintptr(hWnd), 0)
 			return 0
 		}
 	case WM_TRAY_CALLBACK:
 		switch lParam {
 		case 0x0203:
-			showWindow.Call(uintptr(hWnd), 9)
-			setForegroundWindow.Call(uintptr(hWnd))
+			_, _, _ = showWindow.Call(uintptr(hWnd), 9)
+			_, _, _ = setForegroundWindow.Call(uintptr(hWnd))
 			return 0
 		case 0x0205:
 			var pt POINT
-			getCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
+			_, _, _ = getCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 
-			setForegroundWindow.Call(uintptr(hWnd))
+			_, _, _ = setForegroundWindow.Call(uintptr(hWnd))
 
 			hMenu, _, _ := createPopupMenu.Call()
-			defer destroyMenu.Call(hMenu)
+			defer func() { _, _, _ = destroyMenu.Call(hMenu) }()
 
 			openStr, _ := windows.UTF16PtrFromString("Open Invoke")
 			exitStr, _ := windows.UTF16PtrFromString("Exit")
 
-			appendMenu.Call(hMenu, 0, ID_TRAY_OPEN, uintptr(unsafe.Pointer(openStr)))
-			appendMenu.Call(hMenu, 0x0800, 0, 0)
-			appendMenu.Call(hMenu, 0, ID_TRAY_EXIT, uintptr(unsafe.Pointer(exitStr)))
+			_, _, _ = appendMenu.Call(hMenu, 0, ID_TRAY_OPEN, uintptr(unsafe.Pointer(openStr)))
+			_, _, _ = appendMenu.Call(hMenu, 0x0800, 0, 0)
+			_, _, _ = appendMenu.Call(hMenu, 0, ID_TRAY_EXIT, uintptr(unsafe.Pointer(exitStr)))
 
-			trackPopupMenu.Call(hMenu, 0x0002|0x0100, uintptr(pt.X), uintptr(pt.Y), 0, uintptr(hWnd), 0)
+			_, _, _ = trackPopupMenu.Call(hMenu, 0x0002|0x0100, uintptr(pt.X), uintptr(pt.Y), 0, uintptr(hWnd), 0)
 			return 0
 		}
 	case WM_COMMAND:
 		switch wParam & 0xffff {
 		case ID_TRAY_OPEN:
-			showWindow.Call(uintptr(hWnd), 9)
-			setForegroundWindow.Call(uintptr(hWnd))
+			_, _, _ = showWindow.Call(uintptr(hWnd), 9)
+			_, _, _ = setForegroundWindow.Call(uintptr(hWnd))
 			return 0
 		case ID_TRAY_EXIT:
 			removeTrayIcon()
@@ -181,7 +181,7 @@ func addTrayIcon(hWnd syscall.Handle) {
 	copy(nid.Tip[:], windows.StringToUTF16("Invoke Terminal"))
 
 	shell32 := windows.NewLazySystemDLL("shell32.dll")
-	shell32.NewProc("Shell_NotifyIconW").Call(NIM_ADD, uintptr(unsafe.Pointer(&nid)))
+	_, _, _ = shell32.NewProc("Shell_NotifyIconW").Call(NIM_ADD, uintptr(unsafe.Pointer(&nid)))
 }
 
 func removeTrayIcon() {
@@ -194,5 +194,5 @@ func removeTrayIcon() {
 	nid.UID = 1
 
 	shell32 := windows.NewLazySystemDLL("shell32.dll")
-	shell32.NewProc("Shell_NotifyIconW").Call(NIM_DELETE, uintptr(unsafe.Pointer(&nid)))
+	_, _, _ = shell32.NewProc("Shell_NotifyIconW").Call(NIM_DELETE, uintptr(unsafe.Pointer(&nid)))
 }

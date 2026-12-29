@@ -81,7 +81,7 @@ func initConfig() {
 	}
 	configPath = filepath.Join(home, ".invoke.json")
 
-	if err := os.MkdirAll(filepath.Dir(configPath), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(configPath), 0700); err != nil {
 		log.Printf("[initConfig] Unable to create config directory %s: %v", filepath.Dir(configPath), err)
 	}
 
@@ -112,7 +112,7 @@ func initLayouts() {
 	}
 	layoutPath = filepath.Join(home, ".invoke_layouts.json")
 
-	if err := os.MkdirAll(filepath.Dir(layoutPath), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(layoutPath), 0700); err != nil {
 		log.Printf("[initLayouts] Unable to create layout directory %s: %v", filepath.Dir(layoutPath), err)
 	}
 
@@ -183,7 +183,7 @@ func loadConfig() ConfigData {
 	if err != nil {
 		return defaultConfig
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	var raw map[string]any
 	_ = json.NewDecoder(file).Decode(&raw)
@@ -323,7 +323,7 @@ func saveConfig(data ConfigData) {
 		log.Printf("Failed to create config file: %v", err)
 		return
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	encoder := json.NewEncoder(file)
 	encoder.SetIndent("", "  ")
@@ -444,7 +444,7 @@ func saveLayouts(layouts []Layout) {
 	layoutMu.Lock()
 	defer layoutMu.Unlock()
 	data, _ := json.MarshalIndent(layouts, "", "  ")
-	if err := os.WriteFile(layoutPath, data, 0644); err != nil {
+	if err := os.WriteFile(layoutPath, data, 0600); err != nil {
 		log.Printf("Failed to save layouts: %v", err)
 	}
 }
@@ -456,7 +456,7 @@ func handleLayout(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		layouts := loadLayouts()
-		json.NewEncoder(w).Encode(layouts)
+		_ = json.NewEncoder(w).Encode(layouts)
 
 	case http.MethodPost:
 		var layout Layout
@@ -478,7 +478,7 @@ func handleLayout(w http.ResponseWriter, r *http.Request) {
 			layouts = append(layouts, layout)
 		}
 		saveLayouts(layouts)
-		json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+		_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 
 	case http.MethodDelete:
 		name := r.URL.Query().Get("name")
@@ -494,7 +494,7 @@ func handleLayout(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		saveLayouts(filtered)
-		json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+		_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -511,7 +511,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	if appData != "" {
 		historyPath := filepath.Join(appData, "Microsoft", "Windows", "PowerShell", "PSReadLine", "ConsoleHost_history.txt")
 		if file, err := os.Open(historyPath); err == nil {
-			defer file.Close()
+			defer func() { _ = file.Close() }()
 			scanner := bufio.NewScanner(file)
 			for scanner.Scan() {
 				cmd := strings.TrimSpace(scanner.Text())
@@ -539,7 +539,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	json.NewEncoder(w).Encode(unique)
+	_ = json.NewEncoder(w).Encode(unique)
 }
 
 type WorkspaceConfig struct {
@@ -582,5 +582,5 @@ func saveWorkspaceConfig(dir string, cfg WorkspaceConfig) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(wsPath, data, 0644)
+	return os.WriteFile(wsPath, data, 0600)
 }

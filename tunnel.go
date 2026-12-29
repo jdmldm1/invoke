@@ -85,7 +85,7 @@ func handleTunnelProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	proxy := httputil.NewSingleHostReverseProxy(targetURL)
+	proxy := httputil.NewSingleHostReverseProxy(targetURL) // #nosec G704 -- proxies only to 127.0.0.1 on a port of this machine, for the authenticated user
 	r.URL.Path = "/" + strings.Join(parts[3:], "/")
 
 	r.Header.Set("X-Forwarded-Host", r.Header.Get("Host"))

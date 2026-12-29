@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -212,7 +211,8 @@ func serveRemoteLoginPage(w http.ResponseWriter, errMsg string) {
 	if errMsg != "" {
 		errHTML = `<div style="color:#f87171;background:rgba(248,113,113,0.12);padding:10px 14px;border-radius:8px;border:1px solid rgba(248,113,113,0.25);margin-bottom:16px;font-size:13px;text-align:center">` + html.EscapeString(errMsg) + `</div>`
 	}
-	fmt.Fprintf(w, `<!doctype html><html lang="en"><head><title>Invoke &mdash; Remote Access</title>
+	// nosemgrep: go.lang.security.audit.xss.no-fprintf-to-responsewriter.no-fprintf-to-responsewriter - login page; the only dynamic text is html.EscapeString'd
+	_, _ = fmt.Fprintf(w, `<!doctype html><html lang="en"><head><title>Invoke &mdash; Remote Access</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
@@ -281,11 +281,13 @@ func handleRemoteLogin(w http.ResponseWriter, r *http.Request) {
 	clearLoginAttempts(r.RemoteAddr)
 
 	token := createSession()
-	http.SetCookie(w, &http.Cookie{
+	// nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure - Secure is set whenever the client connected over HTTPS (isHTTPS)
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure is set whenever the client connected over HTTPS; HttpOnly and SameSite=Lax always
 		Name:     sessionCookieName,
 		Value:    token,
 		Path:     "/",
 		HttpOnly: true,
+		Secure:   isHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 		Expires:  time.Now().Add(sessionTTL),
 	})
@@ -303,6 +305,21 @@ func isLocalOrigin(origin string) bool {
 	return err == nil && isLocalHostname(u.Hostname())
 }
 
+// isHTTPS reports whether the client reached us over TLS, directly or through a TLS-terminating proxy.
+func isHTTPS(r *http.Request) bool {
+	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+}
+
+// isSameHostOrigin reports whether origin names the host the request was sent to, directly or
+// through a proxy. Browsers cannot set X-Forwarded-Host on a cross-site websocket handshake.
+func isSameHostOrigin(origin string, r *http.Request) bool {
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	return strings.EqualFold(u.Host, r.Host) || strings.EqualFold(u.Host, r.Header.Get("X-Forwarded-Host"))
+}
+
 // isLocalHostHeader reports whether a Host header value points at this machine.
 func isLocalHostHeader(host string) bool {
 	hostname, _, err := net.SplitHostPort(host)
@@ -312,21 +329,25 @@ func isLocalHostHeader(host string) bool {
 	return isLocalHostname(hostname)
 }
 
-// localAuthMiddleware protects loopback-only mode. The listener is only reachable from this
-// machine, but a web page on any site can still reach it from the user's browser, so requests
-// must name this machine in both Host (blocks DNS rebinding, where the attacker's hostname
-// resolves to 127.0.0.1) and, when present, Origin (blocks cross-site requests).
+// allowedOrigin blocks cross-site browser requests. A web page on any site can reach the server
+// from the user's browser, and loopback clients skip the network password, so a browser Origin
+// must be this machine or, with network access on, the host the request was sent to.
+func allowedOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	return origin == "" || isLocalOrigin(origin) || (networkAccessEnabled && isSameHostOrigin(origin, r))
+}
+
+// localAuthMiddleware rejects cross-site requests and, in loopback-only mode, any Host that does
+// not name this machine (blocks DNS rebinding, where the attacker's hostname resolves to 127.0.0.1).
 func localAuthMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !networkAccessEnabled {
-			if !isLocalHostHeader(r.Host) {
-				http.Error(w, "Forbidden Host", http.StatusForbidden)
-				return
-			}
-			if origin := r.Header.Get("Origin"); origin != "" && !isLocalOrigin(origin) {
-				http.Error(w, "Forbidden Origin", http.StatusForbidden)
-				return
-			}
+		if !networkAccessEnabled && !isLocalHostHeader(r.Host) {
+			http.Error(w, "Forbidden Host", http.StatusForbidden)
+			return
+		}
+		if !allowedOrigin(r) {
+			http.Error(w, "Forbidden Origin", http.StatusForbidden)
+			return
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -423,11 +444,6 @@ func handleNetworkAccess(w http.ResponseWriter, r *http.Request) {
 }
 
 func setNetworkPasswordCLI(password string) {
-	if f, err := os.OpenFile(filepath.Join(os.TempDir(), `invoke-password.log`), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0666); err == nil {
-		f.WriteString(fmt.Sprintf("Received password: %q\n", password))
-		f.Close()
-	}
-
 	if strings.TrimSpace(password) == "" {
 		fmt.Println("Password must not be empty.")
 		return
@@ -456,7 +472,7 @@ func rebindNetworkAccess(enabled bool) error {
 	addr := fmt.Sprintf("%s:%d", host, serverPort)
 
 	if httpListener != nil {
-		httpListener.Close()
+		_ = httpListener.Close()
 		httpListener = nil
 	}
 	newListener, err := net.Listen("tcp", addr)

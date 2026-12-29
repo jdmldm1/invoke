@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -67,10 +68,89 @@ func TestLocalAuthMiddleware(t *testing.T) {
 		}
 	}
 
-	// With network access on, the password gate (networkAuthMiddleware) protects the server and
-	// the host may be any LAN name.
+	// With network access on, the host may be any LAN name, but cross-site browser requests are
+	// still refused: loopback clients skip the password gate.
 	networkAccessEnabled = true
-	if got := do("shiloh:8080", ""); got != http.StatusOK {
-		t.Errorf("network mode: got %d, want 200", got)
+	networkCases := []struct {
+		name         string
+		host, origin string
+		want         int
+	}{
+		{"LAN host, no origin", "shiloh:8080", "", http.StatusOK},
+		{"LAN host, same-host origin", "shiloh:8080", "http://shiloh:8080", http.StatusOK},
+		{"local host, local origin", "localhost:8080", "http://localhost:8080", http.StatusOK},
+		{"cross-site request to localhost", "localhost:8080", "https://evil.com", http.StatusForbidden},
+		{"cross-site request to LAN host", "shiloh:8080", "https://evil.com", http.StatusForbidden},
+		{"same host, other port", "shiloh:8080", "http://shiloh:3000", http.StatusForbidden},
+	}
+	for _, c := range networkCases {
+		if got := do(c.host, c.origin); got != c.want {
+			t.Errorf("network mode, %s: got %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+func TestWebsocketCheckOrigin(t *testing.T) {
+	old := networkAccessEnabled
+	defer func() { networkAccessEnabled = old }()
+
+	cases := []struct {
+		name          string
+		network       bool
+		host, fwdHost string
+		origin        string
+		want          bool
+	}{
+		{"no origin (non-browser client)", false, "localhost:8080", "", "", true},
+		{"local origin, loopback mode", false, "localhost:8080", "", "http://localhost:8080", true},
+		{"foreign origin, loopback mode", false, "localhost:8080", "", "https://evil.com", false},
+		{"same host, network mode", true, "shiloh:8080", "", "http://shiloh:8080", true},
+		{"same host other case, network mode", true, "Shiloh:8080", "", "http://shiloh:8080", true},
+		{"forwarded host, network mode", true, "127.0.0.1:8080", "invoke.example.ts.net", "https://invoke.example.ts.net", true},
+		{"other port on same host, network mode", true, "shiloh:8080", "", "http://shiloh:3000", false},
+		{"foreign origin, network mode", true, "shiloh:8080", "", "https://evil.com", false},
+		{"same host, loopback mode", false, "shiloh:8080", "", "http://shiloh:8080", false},
+		{"malformed origin", true, "shiloh:8080", "", "://bad", false},
+		{"opaque origin", true, "shiloh:8080", "", "null", false},
+	}
+	for _, c := range cases {
+		networkAccessEnabled = c.network
+		req := httptest.NewRequest(http.MethodGet, "/ws", nil)
+		req.Host = c.host
+		if c.fwdHost != "" {
+			req.Header.Set("X-Forwarded-Host", c.fwdHost)
+		}
+		if c.origin != "" {
+			req.Header.Set("Origin", c.origin)
+		}
+		if got := wsUpgrader.CheckOrigin(req); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestIsHTTPS(t *testing.T) {
+	plain := httptest.NewRequest(http.MethodGet, "/", nil)
+	direct := httptest.NewRequest(http.MethodGet, "/", nil)
+	direct.TLS = &tls.ConnectionState{}
+	proxied := httptest.NewRequest(http.MethodGet, "/", nil)
+	proxied.Header.Set("X-Forwarded-Proto", "https")
+	proxiedHTTP := httptest.NewRequest(http.MethodGet, "/", nil)
+	proxiedHTTP.Header.Set("X-Forwarded-Proto", "http")
+
+	cases := []struct {
+		name string
+		req  *http.Request
+		want bool
+	}{
+		{"plain http", plain, false},
+		{"direct tls", direct, true},
+		{"tls-terminating proxy", proxied, true},
+		{"plain http proxy", proxiedHTTP, false},
+	}
+	for _, c := range cases {
+		if got := isHTTPS(c.req); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
 	}
 }

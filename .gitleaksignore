@@ -1,0 +1,9 @@
+# Vendored minified libraries: identifiers in xterm.js and Monaco, not credentials.
+web/xterm.min.js:generic-api-key:7
+web/vs/editor/editor.main.js:generic-api-key:601
+# SonarCloud project keys in old workflow versions: public identifiers, not secrets.
+37cdc6981afabaa7e055fed775f8b4a7e1535471:.github/workflows/ci.yml:generic-api-key:48
+9dccb67e42908dd1066b114521adad4684123d23:.github/workflows/ci.yml:generic-api-key:48
+b4bb3d98d3ef80181035db788a333411ff3cca4f:.github/workflows/build.yml:generic-api-key:53
+689dfdc7ce867bae871cad7d2df3d3890b4e3c16:.github/workflows/build.yml:generic-api-key:53
+263945185d2a8d57f453d305791b7402ec2e26a5:.github/workflows/build.yml:generic-api-key:53

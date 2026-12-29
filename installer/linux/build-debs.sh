@@ -18,7 +18,7 @@ mkdir -p "$SERVER_DIR/usr/bin"
 mkdir -p "$SERVER_DIR/usr/share/invoke"
 mkdir -p "$SERVER_DIR/lib/systemd/system"
 
-cat <<EOF > "$SERVER_DIR/DEBIAN/control"
+cat <<EOF >"$SERVER_DIR/DEBIAN/control"
 Package: invoke-server
 Version: $VERSION
 Architecture: $ARCH
@@ -41,7 +41,7 @@ mkdir -p "$APP_DIR/usr/bin"
 mkdir -p "$APP_DIR/usr/share/invoke"
 mkdir -p "$APP_DIR/usr/share/applications"
 
-cat <<EOF > "$APP_DIR/DEBIAN/control"
+cat <<EOF >"$APP_DIR/DEBIAN/control"
 Package: invoke-desktop
 Version: $VERSION
 Architecture: $ARCH

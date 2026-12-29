@@ -64,7 +64,7 @@ func readAppState() AppState {
 func writeAppState(state AppState) {
 	statePath := getAppStatePath()
 	out, _ := json.MarshalIndent(state, "", "  ")
-	_ = os.WriteFile(statePath, out, 0644)
+	_ = os.WriteFile(statePath, out, 0600)
 }
 
 func handleTransparency(w http.ResponseWriter, r *http.Request) {
@@ -139,7 +139,7 @@ func handleScratchpadPath(w http.ResponseWriter, r *http.Request) {
 		if _, errOld := os.Stat(oldPath); errOld == nil {
 			_ = os.Rename(oldPath, path)
 		} else {
-			_ = os.WriteFile(path, []byte(""), 0644)
+			_ = os.WriteFile(path, []byte(""), 0600)
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -172,7 +172,7 @@ func handleSessionScratchpadPath(w http.ResponseWriter, r *http.Request) {
 	filename := fmt.Sprintf("invoke_scratchpad_%s.txt", safeStr)
 	path := filepath.Join(home, filename)
 	if _, err := os.Stat(path); os.IsNotExist(err) {
-		_ = os.WriteFile(path, []byte(""), 0644)
+		_ = os.WriteFile(path, []byte(""), 0600)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"path": path})

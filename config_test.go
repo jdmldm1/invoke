@@ -11,7 +11,7 @@ func TestConfigLoadAndSave(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create temp dir: %v", err)
 	}
-	defer os.RemoveAll(tempDir)
+	defer func() { _ = os.RemoveAll(tempDir) }()
 
 	oldConfigPath := configPath
 	configPath = filepath.Join(tempDir, ".invoke_test.json")
@@ -43,7 +43,7 @@ func TestPromptManagement(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create temp dir: %v", err)
 	}
-	defer os.RemoveAll(tempDir)
+	defer func() { _ = os.RemoveAll(tempDir) }()
 
 	oldConfigPath := configPath
 	configPath = filepath.Join(tempDir, ".invoke_test.json")
@@ -75,7 +75,7 @@ func TestLayoutLoadAndSave(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create temp dir: %v", err)
 	}
-	defer os.RemoveAll(tempDir)
+	defer func() { _ = os.RemoveAll(tempDir) }()
 
 	oldLayoutPath := layoutPath
 	layoutPath = filepath.Join(tempDir, ".invoke_layouts_test.json")

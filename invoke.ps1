@@ -135,6 +135,7 @@ function Open-PtView {
 }
 
 function pt {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingInvokeExpression', '', Justification = 'pt do runs the suggested command in this session only after the user confirms it')]
     param (
         [Parameter(ValueFromRemainingArguments=$true)]
         [string[]]$Args

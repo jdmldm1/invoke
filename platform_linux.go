@@ -11,11 +11,8 @@ import (
 
 func hideConsoleWindow(cmd *exec.Cmd) {}
 
-func consoleOwnedByUs() bool { return false }
-func hideOwnConsole()        {}
-func spawnDetachedTerm()     {}
-func launchDefaultWindow()   { serveTerminalWindow() }
-func styleInvokeWindow()     {}
+func launchDefaultWindow() { serveTerminalWindow() }
+func styleInvokeWindow()   {}
 
 func adjustOpacity(direction string) (int, error) {
 	return 100, nil
@@ -26,13 +23,13 @@ func setAppUserModelID() {}
 func handlePorts(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
-	w.Write([]byte("[]"))
+	_, _ = w.Write([]byte("[]"))
 }
 
 func handlePortsKill(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]bool{"ok": false})
+	_ = json.NewEncoder(w).Encode(map[string]bool{"ok": false})
 }
 
 func handlePortsHTML(w http.ResponseWriter, r *http.Request) {
@@ -42,7 +39,8 @@ func handlePortsHTML(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Ports template not found", 404)
 		return
 	}
-	w.Write(htmlBytes)
+	// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter - static embedded page, JSON, or HTML built from escaped and JSON-encoded values
+	_, _ = w.Write(htmlBytes)
 }
 
 func cleanHost(host string) string {
@@ -55,10 +53,6 @@ func cleanHost(host string) string {
 func handleFreePort(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": "not implemented on linux"})
-}
-
-func readWindowsClipboardText() string {
-	return ""
 }
 
 func handleClipboardRead(w http.ResponseWriter, r *http.Request) {

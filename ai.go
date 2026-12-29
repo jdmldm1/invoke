@@ -45,7 +45,7 @@ func aiGenerateOnce(prompt string, overall time.Duration) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("ollama HTTP %d", resp.StatusCode)
 	}
@@ -148,7 +148,7 @@ func reviewDiffCLI() {
 		fmt.Println(lipgloss.NewStyle().Foreground(lipgloss.Color("#ef4444")).Render("Failed to reach AI at " + host + ": " + err.Error()))
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		var errResp struct {
@@ -206,7 +206,7 @@ func generateCommandOnly(query string) {
 	if err != nil {
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return
 	}
@@ -246,7 +246,7 @@ func executeAIDo(query string) {
 		fmt.Println(lipgloss.NewStyle().Foreground(lipgloss.Color("#ef4444")).Render("Failed to connect to AI Generator: " + err.Error()))
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != 200 {
 		fmt.Printf("Ollama returned HTTP error status %d\n", resp.StatusCode)
@@ -296,7 +296,7 @@ func executeAIDo(query string) {
 		file, err := os.Create(actionPath)
 		if err == nil {
 			_ = json.NewEncoder(file).Encode(actionData)
-			file.Close()
+			_ = file.Close()
 		}
 	}
 }
@@ -329,7 +329,7 @@ func askAI(question string) {
 		fmt.Println(lipgloss.NewStyle().Foreground(lipgloss.Color("#ef4444")).Render("Failed to reach AI at " + host + ": " + err.Error()))
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		var errResp struct {
@@ -384,7 +384,7 @@ func explainError(errorText string) {
 		fmt.Println(lipgloss.NewStyle().Foreground(lipgloss.Color("#ef4444")).Render("Failed to connect to AI Explainer: " + err.Error()))
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != 200 {
 		var errResp struct {
@@ -436,7 +436,7 @@ func getHoverInfo(targetCmd string) {
 		fmt.Println(lipgloss.NewStyle().Foreground(lipgloss.Color("#ef4444")).Render("Failed to connect to AI Explainer: " + err.Error()))
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != 200 {
 		return
@@ -480,7 +480,7 @@ func handleAutoconfigureAI(w http.ResponseWriter, r *http.Request) {
 		client := &http.Client{Timeout: 10 * time.Minute}
 		resp, err := client.Post("http://localhost:11434/api/pull", "application/json", bytes.NewBuffer(pullBody))
 		if err == nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 		}
 	}()
 
@@ -490,7 +490,7 @@ func handleAutoconfigureAI(w http.ResponseWriter, r *http.Request) {
 	userHome, _ := os.UserHomeDir()
 	configPath := filepath.Join(userHome, ".invoke.json")
 	if data, err := json.MarshalIndent(config, "", "  "); err == nil {
-		_ = os.WriteFile(configPath, data, 0644)
+		_ = os.WriteFile(configPath, data, 0600)
 	}
 
 	_ = json.NewEncoder(w).Encode(map[string]any{

@@ -9,13 +9,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 )
 
 func main() {
-	if f, err := os.OpenFile(`C:\ProgramData\Invoke\main.log`, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0666); err == nil {
-		f.WriteString(fmt.Sprintf("Started with args: %v\n", os.Args))
-		f.Close()
+	if f, err := os.OpenFile(`C:\ProgramData\Invoke\main.log`, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600); err == nil {
+		_, _ = fmt.Fprintf(f, "Started with args: %v\n", redactArgs(os.Args))
+		_ = f.Close()
 	}
 
 	// If started without arguments, check if we're running as a Windows Service
@@ -26,7 +27,7 @@ func main() {
 	} else {
 		for _, arg := range os.Args {
 			if arg == "--system" {
-				os.Setenv("INVOKE_SYSTEM", "1")
+				_ = os.Setenv("INVOKE_SYSTEM", "1")
 				break
 			}
 		}
@@ -78,9 +79,9 @@ func main() {
 		if host := os.Getenv("INVOKE_HOST"); host != "" {
 			url := fmt.Sprintf("%s/open", host)
 			body, _ := json.Marshal(map[string]string{"type": "git", "file": absDir})
-			resp, err := http.Post(url, "application/json", bytes.NewBuffer(body))
+			resp, err := http.Post(url, "application/json", bytes.NewBuffer(body)) // #nosec G107 G704 -- CLI hands the file to the running Invoke server
 			if err == nil && resp.StatusCode == 200 {
-				resp.Body.Close()
+				_ = resp.Body.Close()
 				fmt.Println("Opened git overview in a new tab.")
 				return
 			}
@@ -188,12 +189,13 @@ func runTerminalMode() {
 
 		tmpRC, err := os.CreateTemp("", "invoke_bashrc_*")
 		if err == nil {
-			tmpRC.WriteString("if [ -f ~/.bashrc ]; then source ~/.bashrc; fi\n")
-			tmpRC.WriteString(fmt.Sprintf("export INVOKE_EXE='%s'\n", exePath))
-			tmpRC.WriteString(fmt.Sprintf("if [ -f '%s' ]; then source '%s'; else echo 'invoke.sh not found'; fi\n", scriptPath, scriptPath))
-			tmpRC.Close()
-			defer os.Remove(tmpRC.Name())
+			_, _ = tmpRC.WriteString("if [ -f ~/.bashrc ]; then source ~/.bashrc; fi\n")
+			_, _ = fmt.Fprintf(tmpRC, "export INVOKE_EXE='%s'\n", exePath)
+			_, _ = fmt.Fprintf(tmpRC, "if [ -f '%s' ]; then source '%s'; else echo 'invoke.sh not found'; fi\n", scriptPath, scriptPath)
+			_ = tmpRC.Close()
+			defer func() { _ = os.Remove(tmpRC.Name()) }()
 
+			// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command - Invoke runs the authenticated user's shell and commands by design
 			cmd := exec.Command(shell, "--rcfile", tmpRC.Name())
 			cmd.Stdin = os.Stdin
 			cmd.Stdout = os.Stdout
@@ -227,4 +229,15 @@ func runTerminalMode() {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	_ = cmd.Run()
+}
+
+// redactArgs hides the password that follows set-network-password before args are logged.
+func redactArgs(args []string) []string {
+	out := slices.Clone(args)
+	for i := 0; i < len(out)-1; i++ {
+		if out[i] == "set-network-password" {
+			out[i+1] = "[redacted]"
+		}
+	}
+	return out
 }

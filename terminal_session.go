@@ -15,13 +15,7 @@ import (
 var wsUpgrader = websocket.Upgrader{
 	ReadBufferSize:  4096,
 	WriteBufferSize: 4096,
-	CheckOrigin: func(r *http.Request) bool {
-		origin := r.Header.Get("Origin")
-		if origin == "" || networkAccessEnabled {
-			return true
-		}
-		return isLocalOrigin(origin)
-	},
+	CheckOrigin:     allowedOrigin,
 }
 
 type ViewerInfo struct {
@@ -67,7 +61,7 @@ func (s *ActiveSession) startCoalescing() {
 					_ = conn.SetWriteDeadline(time.Now().Add(50 * time.Millisecond))
 					err := conn.WriteMessage(websocket.BinaryMessage, buffer)
 					if err != nil {
-						conn.Close()
+						_ = conn.Close()
 						delete(s.Clients, conn)
 					}
 				}
@@ -100,7 +94,7 @@ func handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	cols := atoiDefault(r.URL.Query().Get("cols"), 80)
 	rows := atoiDefault(r.URL.Query().Get("rows"), 24)
@@ -111,10 +105,10 @@ func handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 
 	cpty, err := startPty(cols, rows, env, cwd)
 	if err != nil {
-		conn.WriteMessage(websocket.TextMessage, []byte("\x1b[31mFailed to start shell: "+err.Error()+"\x1b[0m\r\n"))
+		_ = conn.WriteMessage(websocket.TextMessage, []byte("\x1b[31mFailed to start shell: "+err.Error()+"\x1b[0m\r\n"))
 		return
 	}
-	defer cpty.Close()
+	defer func() { _ = cpty.Close() }()
 
 	var session *ActiveSession
 	if sessionID != "" {
@@ -174,8 +168,8 @@ func handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if readErr != nil {
-				conn.WriteMessage(websocket.TextMessage, []byte("\r\n\x1b[90m[session ended]\x1b[0m\r\n"))
-				conn.Close()
+				_ = conn.WriteMessage(websocket.TextMessage, []byte("\r\n\x1b[90m[session ended]\x1b[0m\r\n"))
+				_ = conn.Close()
 				return
 			}
 		}
@@ -197,10 +191,10 @@ func handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 		}
 		switch msg.T {
 		case "i":
-			cpty.Write([]byte(msg.D))
+			_, _ = cpty.Write([]byte(msg.D))
 		case "r":
 			if msg.C > 0 && msg.R > 0 {
-				cpty.Resize(msg.C, msg.R)
+				_ = cpty.Resize(msg.C, msg.R)
 				if session != nil {
 					session.SizeMu.Lock()
 					session.Cols = msg.C
@@ -226,7 +220,8 @@ func handleCastPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Cast template not found", 404)
 		return
 	}
-	w.Write(htmlBytes)
+	// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter - static embedded page, JSON, or HTML built from escaped and JSON-encoded values
+	_, _ = w.Write(htmlBytes)
 }
 
 func handleTerminalViewWS(w http.ResponseWriter, r *http.Request) {
@@ -249,7 +244,7 @@ func handleTerminalViewWS(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	info := &ViewerInfo{
 		RemoteAddr:  r.RemoteAddr,
@@ -351,7 +346,7 @@ func handleRemoteStatus(w http.ResponseWriter, r *http.Request) {
 			session.ClientMu.Lock()
 			for conn := range session.Clients {
 				_ = conn.WriteMessage(websocket.TextMessage, []byte("stop"))
-				conn.Close()
+				_ = conn.Close()
 				delete(session.Clients, conn)
 			}
 			session.ClientMu.Unlock()

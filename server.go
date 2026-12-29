@@ -23,7 +23,8 @@ import (
 var webFS embed.FS
 
 func serveHTTP(l net.Listener, h http.Handler) {
-	if err := http.Serve(l, h); err != nil {
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	if err := srv.Serve(l); err != nil {
 		fmt.Printf("terminal server stopped: %v\n", err)
 	}
 }
@@ -61,7 +62,7 @@ func handleExecBackground(w http.ResponseWriter, r *http.Request) {
 		result["error"] = err.Error()
 	}
 
-	json.NewEncoder(w).Encode(result)
+	_ = json.NewEncoder(w).Encode(result)
 }
 
 func openAppWindow(url string) {
@@ -72,7 +73,7 @@ func openAppWindow(url string) {
 	icoPath := ""
 	if iconBytes, err := webFS.ReadFile("web/favicon.ico"); err == nil {
 		p := filepath.Join(os.TempDir(), "invoke_favicon.ico")
-		if os.WriteFile(p, iconBytes, 0644) == nil {
+		if os.WriteFile(p, iconBytes, 0644) == nil { // #nosec G306 -- public app icon
 			icoPath = p
 		}
 	}
@@ -95,6 +96,7 @@ func openAppWindow(url string) {
 			if icoPath != "" {
 				args = append(args, "--app-icon="+icoPath)
 			}
+			// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command - Invoke runs the authenticated user's shell and commands by design
 			_ = exec.Command(c, args...).Start()
 			return
 		}
@@ -149,7 +151,8 @@ func serveTerminalWindow() {
 			htmlStr = strings.Replace(htmlStr, "<option value=\"powershell\">PowerShell (.ps1)</option>", "<option value=\"powershell\">PowerShell (.ps1)</option>", 1)
 			htmlStr = strings.Replace(htmlStr, "<option value=\"shell\">Bash / Shell (.sh)</option>", "<option value=\"shell\" selected>Bash / Shell (.sh)</option>", 1)
 		}
-		w.Write([]byte(htmlStr))
+		// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter - static embedded page, JSON, or HTML built from escaped and JSON-encoded values
+		_, _ = w.Write([]byte(htmlStr))
 	})
 	mux.Handle("/web/", http.FileServer(http.FS(webFS)))
 	mux.HandleFunc("/manifest.json", func(w http.ResponseWriter, r *http.Request) {
@@ -159,7 +162,8 @@ func serveTerminalWindow() {
 			http.NotFound(w, r)
 			return
 		}
-		w.Write(b)
+		// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter - static embedded page, JSON, or HTML built from escaped and JSON-encoded values
+		_, _ = w.Write(b)
 	})
 	mux.HandleFunc("/sw.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/javascript")
@@ -169,7 +173,8 @@ func serveTerminalWindow() {
 			http.NotFound(w, r)
 			return
 		}
-		w.Write(b)
+		// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter - static embedded page, JSON, or HTML built from escaped and JSON-encoded values
+		_, _ = w.Write(b)
 	})
 	mux.HandleFunc("/ws", handleTerminalWS)
 	mux.HandleFunc("/ws/view", handleTerminalViewWS)
@@ -274,7 +279,7 @@ func serveTerminalWindow() {
 		client := &http.Client{Timeout: 5 * time.Second}
 		resp, err := client.Post(host+"/api/generate", "application/json", bytes.NewBuffer(reqBody))
 		if err == nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 		}
 	}()
 
@@ -302,6 +307,7 @@ func broadcastControl(v any) {
 }
 
 func handleControlWS(w http.ResponseWriter, r *http.Request) {
+	// nosemgrep: go.gorilla.security.audit.websocket-missing-origin-check.websocket-missing-origin-check - wsUpgrader.CheckOrigin is allowedOrigin (terminal_session.go)
 	conn, err := wsUpgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
@@ -317,7 +323,7 @@ func handleControlWS(w http.ResponseWriter, r *http.Request) {
 	ctrlMu.Lock()
 	delete(ctrlConns, conn)
 	ctrlMu.Unlock()
-	conn.Close()
+	_ = conn.Close()
 }
 
 func handleOpenRequest(w http.ResponseWriter, r *http.Request) {
@@ -346,13 +352,15 @@ func handleOpenRequest(w http.ResponseWriter, r *http.Request) {
 func handleDiffRoute(w http.ResponseWriter, r *http.Request) {
 	abs, _ := filepath.Abs(r.URL.Query().Get("file"))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(monacoDiffHTML(filepath.Base(abs), filepath.Ext(abs), gitFileAtHead(abs), readFileOrEmpty(abs))))
+	// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter - static embedded page, JSON, or HTML built from escaped and JSON-encoded values
+	_, _ = w.Write([]byte(monacoDiffHTML(filepath.Base(abs), filepath.Ext(abs), gitFileAtHead(abs), readFileOrEmpty(abs))))
 }
 
 func handleEditRoute(w http.ResponseWriter, r *http.Request) {
 	abs, _ := filepath.Abs(r.URL.Query().Get("file"))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(monacoEditHTML(filepath.Base(abs), filepath.Ext(abs), abs, readFileOrEmpty(abs))))
+	// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter - static embedded page, JSON, or HTML built from escaped and JSON-encoded values
+	_, _ = w.Write([]byte(monacoEditHTML(filepath.Base(abs), filepath.Ext(abs), abs, readFileOrEmpty(abs))))
 }
 
 func handleRunScript(w http.ResponseWriter, r *http.Request) {
@@ -377,10 +385,10 @@ func handleRunScript(w http.ResponseWriter, r *http.Request) {
 	}
 
 	dir := filepath.Join(userHome, ".gemini", "antigravity")
-	_ = os.MkdirAll(dir, 0755)
+	_ = os.MkdirAll(dir, 0700)
 
 	filePath := filepath.Join(dir, "invoke_run.ps1")
-	err = os.WriteFile(filePath, []byte(req.Code), 0644)
+	err = os.WriteFile(filePath, []byte(req.Code), 0600)
 	if err != nil {
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": err.Error()})
 		return

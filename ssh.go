@@ -44,7 +44,7 @@ func parseSSHConfigFile() []SSHEndpoint {
 	if err != nil {
 		return nil
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	var endpoints []SSHEndpoint
 	var current *SSHEndpoint
@@ -345,5 +345,6 @@ func handleSCPPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "SCP template not found", 404)
 		return
 	}
-	w.Write(htmlBytes)
+	// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter - static embedded page, JSON, or HTML built from escaped and JSON-encoded values
+	_, _ = w.Write(htmlBytes)
 }

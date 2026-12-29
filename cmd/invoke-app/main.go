@@ -75,7 +75,7 @@ func main() {
 			os.Exit(1)
 		}
 		port = l.Addr().(*net.TCPAddr).Port
-		l.Close()
+		_ = l.Close()
 	}
 
 	url := fmt.Sprintf("http://127.0.0.1:%d", port)
@@ -93,6 +93,7 @@ func main() {
 		},
 	})
 	if w == nil {
+		// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command - Invoke runs the authenticated user's shell and commands by design
 		cmd := exec.Command(serverExe, "term")
 		cmd.Env = append(os.Environ(), fmt.Sprintf("INVOKE_TERM_PORT=%d", port), "INVOKE_NO_WINDOW=1")
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
@@ -100,10 +101,10 @@ func main() {
 			showError(fmt.Sprintf("Could not start invoke-server.exe:\n\n%v", err))
 			os.Exit(1)
 		}
-		defer cmd.Process.Kill()
+		defer func() { _ = cmd.Process.Kill() }()
 		waitForServer(url)
-		exec.Command("cmd", "/c", "start", url).Run()
-		cmd.Wait()
+		_ = exec.Command("cmd", "/c", "start", url).Run()
+		_ = cmd.Wait()
 		return
 	}
 	defer w.Destroy()
@@ -114,6 +115,7 @@ func main() {
 
 	resultCh := make(chan startResult, 1)
 	go func() {
+		// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command - Invoke runs the authenticated user's shell and commands by design
 		cmd := exec.Command(serverExe, "term")
 		cmd.Env = append(os.Environ(),
 			fmt.Sprintf("INVOKE_TERM_PORT=%d", port),
@@ -125,7 +127,7 @@ func main() {
 			return
 		}
 		if !waitForServer(url) {
-			cmd.Process.Kill()
+			_ = cmd.Process.Kill()
 			resultCh <- startResult{nil, fmt.Errorf("invoke-server.exe started but did not respond within 10 seconds.\n\nURL: %s", url)}
 			return
 		}
@@ -142,7 +144,7 @@ func main() {
 		serverCmd = res.cmd
 		w.Dispatch(func() { w.Eval("document.getElementById('app-frame').src=" + strconv.Quote(url) + ";") })
 		<-done
-		res.cmd.Process.Kill()
+		_ = res.cmd.Process.Kill()
 	}()
 
 	w.Run()
@@ -152,9 +154,9 @@ func main() {
 
 func waitForServer(url string) bool {
 	for range 100 {
-		resp, err := http.Get(url)
+		resp, err := http.Get(url) // #nosec G107 G704 -- polls this app's own local server
 		if err == nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			return true
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -178,7 +180,7 @@ func showError(msg string) {
 	mbw := user32.NewProc("MessageBoxW")
 	title, _ := windows.UTF16PtrFromString("Invoke — Error")
 	text, _ := windows.UTF16PtrFromString(msg)
-	mbw.Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(title)), 0x10|0x10000)
+	_, _, _ = mbw.Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(title)), 0x10|0x10000)
 }
 
 func setAppUserModelID(appID string) {
@@ -188,5 +190,5 @@ func setAppUserModelID(appID string) {
 	if err != nil {
 		return
 	}
-	proc.Call(uintptr(unsafe.Pointer(ptr)))
+	_, _, _ = proc.Call(uintptr(unsafe.Pointer(ptr)))
 }

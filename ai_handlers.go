@@ -35,7 +35,7 @@ func handleAIComplete(w http.ResponseWriter, r *http.Request) {
 		OS   string `json:"os"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Line) == "" {
-		json.NewEncoder(w).Encode(map[string]string{"completion": ""})
+		_ = json.NewEncoder(w).Encode(map[string]string{"completion": ""})
 		return
 	}
 
@@ -68,10 +68,10 @@ func handleAIComplete(w http.ResponseWriter, r *http.Request) {
 	client := &http.Client{Timeout: 3 * time.Second}
 	resp, err := client.Post(cfg.OllamaHost+"/api/chat", "application/json", bytes.NewReader(body))
 	if err != nil {
-		json.NewEncoder(w).Encode(map[string]string{"completion": ""})
+		_ = json.NewEncoder(w).Encode(map[string]string{"completion": ""})
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	respBody, _ := io.ReadAll(resp.Body)
 	var ollamaResp struct {
@@ -80,7 +80,7 @@ func handleAIComplete(w http.ResponseWriter, r *http.Request) {
 		} `json:"message"`
 	}
 	if err := json.Unmarshal(respBody, &ollamaResp); err != nil {
-		json.NewEncoder(w).Encode(map[string]string{"completion": ""})
+		_ = json.NewEncoder(w).Encode(map[string]string{"completion": ""})
 		return
 	}
 
@@ -91,7 +91,7 @@ func handleAIComplete(w http.ResponseWriter, r *http.Request) {
 		completion = completion[:idx]
 	}
 
-	json.NewEncoder(w).Encode(map[string]string{"completion": completion})
+	_ = json.NewEncoder(w).Encode(map[string]string{"completion": completion})
 }
 
 func handleAITranslate(w http.ResponseWriter, r *http.Request) {
@@ -134,10 +134,10 @@ func handleAITranslate(w http.ResponseWriter, r *http.Request) {
 	client := &http.Client{Timeout: 8 * time.Second}
 	resp, err := client.Post(cfg.OllamaHost+"/api/chat", "application/json", bytes.NewReader(body))
 	if err != nil {
-		json.NewEncoder(w).Encode(map[string]string{"command": ""})
+		_ = json.NewEncoder(w).Encode(map[string]string{"command": ""})
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	respBody, _ := io.ReadAll(resp.Body)
 	var ollamaResp struct {
@@ -151,7 +151,7 @@ func handleAITranslate(w http.ResponseWriter, r *http.Request) {
 	cmd = strings.TrimPrefix(cmd, "`")
 	cmd = strings.TrimSuffix(cmd, "`")
 
-	json.NewEncoder(w).Encode(map[string]string{"command": cmd})
+	_ = json.NewEncoder(w).Encode(map[string]string{"command": cmd})
 }
 
 func handleAIEditCode(w http.ResponseWriter, r *http.Request) {
@@ -191,10 +191,10 @@ func handleAIEditCode(w http.ResponseWriter, r *http.Request) {
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Post(cfg.OllamaHost+"/api/chat", "application/json", bytes.NewReader(body))
 	if err != nil {
-		json.NewEncoder(w).Encode(map[string]string{"code": ""})
+		_ = json.NewEncoder(w).Encode(map[string]string{"code": ""})
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	respBody, _ := io.ReadAll(resp.Body)
 	var ollamaResp struct {
@@ -210,7 +210,7 @@ func handleAIEditCode(w http.ResponseWriter, r *http.Request) {
 	output = strings.TrimSuffix(output, "```")
 	output = strings.TrimSpace(output)
 
-	json.NewEncoder(w).Encode(map[string]string{"code": output})
+	_ = json.NewEncoder(w).Encode(map[string]string{"code": output})
 }
 
 func handleAIScaffoldScript(w http.ResponseWriter, r *http.Request) {
@@ -249,10 +249,10 @@ func handleAIScaffoldScript(w http.ResponseWriter, r *http.Request) {
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Post(cfg.OllamaHost+"/api/chat", "application/json", bytes.NewReader(body))
 	if err != nil {
-		json.NewEncoder(w).Encode(map[string]string{"code": ""})
+		_ = json.NewEncoder(w).Encode(map[string]string{"code": ""})
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	respBody, _ := io.ReadAll(resp.Body)
 	var ollamaResp struct {
@@ -268,7 +268,7 @@ func handleAIScaffoldScript(w http.ResponseWriter, r *http.Request) {
 	output = strings.TrimSuffix(output, "```")
 	output = strings.TrimSpace(output)
 
-	json.NewEncoder(w).Encode(map[string]string{"code": output})
+	_ = json.NewEncoder(w).Encode(map[string]string{"code": output})
 }
 
 func handleAIExplainHover(w http.ResponseWriter, r *http.Request) {
@@ -308,10 +308,10 @@ func handleAIExplainHover(w http.ResponseWriter, r *http.Request) {
 	client := &http.Client{Timeout: 8 * time.Second}
 	resp, err := client.Post(cfg.OllamaHost+"/api/chat", "application/json", bytes.NewReader(body))
 	if err != nil {
-		json.NewEncoder(w).Encode(map[string]string{"explanation": ""})
+		_ = json.NewEncoder(w).Encode(map[string]string{"explanation": ""})
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	respBody, _ := io.ReadAll(resp.Body)
 	var ollamaResp struct {
@@ -322,7 +322,7 @@ func handleAIExplainHover(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(respBody, &ollamaResp)
 
 	explanation := strings.TrimSpace(ollamaResp.Message.Content)
-	json.NewEncoder(w).Encode(map[string]string{"explanation": explanation})
+	_ = json.NewEncoder(w).Encode(map[string]string{"explanation": explanation})
 }
 
 func handleAIEditorComplete(w http.ResponseWriter, r *http.Request) {
@@ -337,7 +337,7 @@ func handleAIEditorComplete(w http.ResponseWriter, r *http.Request) {
 		Lang   string `json:"lang"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Before == "" {
-		json.NewEncoder(w).Encode(map[string]string{"completion": ""})
+		_ = json.NewEncoder(w).Encode(map[string]string{"completion": ""})
 		return
 	}
 
@@ -360,10 +360,10 @@ func handleAIEditorComplete(w http.ResponseWriter, r *http.Request) {
 	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Post(cfg.OllamaHost+"/api/chat", "application/json", bytes.NewReader(body))
 	if err != nil {
-		json.NewEncoder(w).Encode(map[string]string{"completion": ""})
+		_ = json.NewEncoder(w).Encode(map[string]string{"completion": ""})
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	respBody, _ := io.ReadAll(resp.Body)
 	var ollamaResp struct {
@@ -379,7 +379,7 @@ func handleAIEditorComplete(w http.ResponseWriter, r *http.Request) {
 	completion = strings.TrimSuffix(completion, "```")
 	completion = strings.TrimSpace(completion)
 
-	json.NewEncoder(w).Encode(map[string]string{"completion": completion})
+	_ = json.NewEncoder(w).Encode(map[string]string{"completion": completion})
 }
 
 func handleAICLISchema(w http.ResponseWriter, r *http.Request) {
@@ -426,7 +426,7 @@ func handleAICLISchema(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"Failed to call AI: `+err.Error()+`"}`, http.StatusInternalServerError)
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	respBody, _ := io.ReadAll(resp.Body)
 	var ollamaResp struct {
@@ -456,11 +456,13 @@ func handleAICLISchema(w http.ResponseWriter, r *http.Request) {
 			"raw":   content,
 		})
 		w.WriteHeader(http.StatusInternalServerError)
-		w.Write(errResp)
+		// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter - static embedded page, JSON, or HTML built from escaped and JSON-encoded values
+		_, _ = w.Write(errResp)
 		return
 	}
 
-	w.Write([]byte(content))
+	// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter - static embedded page, JSON, or HTML built from escaped and JSON-encoded values
+	_, _ = w.Write([]byte(content))
 }
 
 func handleChatPage(w http.ResponseWriter, r *http.Request) {
@@ -470,7 +472,8 @@ func handleChatPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Chat template not found", 404)
 		return
 	}
-	w.Write(htmlBytes)
+	// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter - static embedded page, JSON, or HTML built from escaped and JSON-encoded values
+	_, _ = w.Write(htmlBytes)
 }
 
 func handleChatState(w http.ResponseWriter, r *http.Request) {
@@ -505,7 +508,8 @@ func handleChatState(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(ChatState{History: []ChatHistoryEntry{}, Paths: []string{}})
 			return
 		}
-		w.Write(data)
+		// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter - static embedded page, JSON, or HTML built from escaped and JSON-encoded values
+		_, _ = w.Write(data)
 		return
 	}
 
@@ -516,7 +520,7 @@ func handleChatState(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out, _ := json.MarshalIndent(state, "", "  ")
-		_ = os.WriteFile(path, out, 0644)
+		_ = os.WriteFile(path, out, 0600)
 		w.WriteHeader(200)
 		return
 	}

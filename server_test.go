@@ -15,7 +15,7 @@ func TestHandleHistoryEndpoint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create temp dir: %v", err)
 	}
-	defer os.RemoveAll(tempDir)
+	defer func() { _ = os.RemoveAll(tempDir) }()
 
 	oldConfigPath := configPath
 	configPath = filepath.Join(tempDir, ".invoke_test.json")
@@ -49,7 +49,7 @@ func TestHandleConfigEndpoint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create temp dir: %v", err)
 	}
-	defer os.RemoveAll(tempDir)
+	defer func() { _ = os.RemoveAll(tempDir) }()
 
 	oldConfigPath := configPath
 	configPath = filepath.Join(tempDir, ".invoke_test.json")

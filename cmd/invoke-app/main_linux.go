@@ -3,7 +3,6 @@
 package main
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -17,9 +16,6 @@ import (
 
 	"github.com/zserge/lorca"
 )
-
-//go:embed splash.html
-var splashHTML string
 
 func main() {
 	self, err := os.Executable()
@@ -75,38 +71,39 @@ func main() {
 			os.Exit(1)
 		}
 		port = l.Addr().(*net.TCPAddr).Port
-		l.Close()
+		_ = l.Close()
 	}
 
 	url := fmt.Sprintf("http://127.0.0.1:%d", port)
 
+	// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command - Invoke runs the authenticated user's shell and commands by design
 	cmd := exec.Command(serverExe, "term")
 	cmd.Env = append(os.Environ(), fmt.Sprintf("INVOKE_TERM_PORT=%d", port), "INVOKE_NO_WINDOW=1")
 	if err := cmd.Start(); err != nil {
 		fmt.Printf("Could not start invoke-server:\n\n%v\n", err)
 		os.Exit(1)
 	}
-	defer cmd.Process.Kill()
+	defer func() { _ = cmd.Process.Kill() }()
 
 	waitForServer(url)
 
 	ui, err := lorca.New(url, "", 1280, 820, "--remote-allow-origins=*")
 	if err != nil {
 		fmt.Printf("Failed to launch UI via Lorca (Chrome/Chromium required): %v\n", err)
-		exec.Command("xdg-open", url).Run()
-		cmd.Wait()
+		_ = exec.Command("xdg-open", url).Run()
+		_ = cmd.Wait()
 		return
 	}
-	defer ui.Close()
+	defer func() { _ = ui.Close() }()
 
 	<-ui.Done()
 }
 
 func waitForServer(url string) bool {
 	for i := 0; i < 100; i++ {
-		resp, err := http.Get(url)
+		resp, err := http.Get(url) // #nosec G107 G704 -- polls this app's own local server
 		if err == nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			return true
 		}
 		time.Sleep(100 * time.Millisecond)

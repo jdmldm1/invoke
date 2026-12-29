@@ -35,7 +35,7 @@ func (p *LinuxPty) Resize(cols, rows int) error {
 
 func (p *LinuxPty) Close() error {
 	if p.cmd.Process != nil {
-		p.cmd.Process.Kill()
+		_ = p.cmd.Process.Kill()
 	}
 	return p.ptmx.Close()
 }
@@ -57,11 +57,12 @@ func getShellCommand(env []string) (*exec.Cmd, []string, func()) {
 	if strings.HasSuffix(shell, "bash") {
 		tmpRC, err := os.CreateTemp("", "invoke_bashrc_*")
 		if err == nil {
-			tmpRC.WriteString("if [ -f ~/.bashrc ]; then source ~/.bashrc; fi\n")
-			tmpRC.WriteString(fmt.Sprintf("export INVOKE_EXE='%s'\n", exePath))
-			tmpRC.WriteString(fmt.Sprintf("if [ -f '%s' ]; then source '%s'; fi\n", scriptPath, scriptPath))
-			tmpRC.Close()
-			cleanup = func() { os.Remove(tmpRC.Name()) }
+			_, _ = tmpRC.WriteString("if [ -f ~/.bashrc ]; then source ~/.bashrc; fi\n")
+			_, _ = fmt.Fprintf(tmpRC, "export INVOKE_EXE='%s'\n", exePath)
+			_, _ = fmt.Fprintf(tmpRC, "if [ -f '%s' ]; then source '%s'; fi\n", scriptPath, scriptPath)
+			_ = tmpRC.Close()
+			cleanup = func() { _ = os.Remove(tmpRC.Name()) }
+			// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command - Invoke runs the authenticated user's shell and commands by design
 			return exec.Command(shell, "--rcfile", tmpRC.Name()), env, cleanup
 		}
 	} else if strings.HasSuffix(shell, "zsh") {
@@ -69,16 +70,18 @@ func getShellCommand(env []string) (*exec.Cmd, []string, func()) {
 		if err == nil {
 			zshrcPath := filepath.Join(tmpDir, ".zshrc")
 			f, _ := os.Create(zshrcPath)
-			f.WriteString("if [ -f ~/.zshrc ]; then source ~/.zshrc; fi\n")
-			f.WriteString(fmt.Sprintf("export INVOKE_EXE='%s'\n", exePath))
-			f.WriteString(fmt.Sprintf("if [ -f '%s' ]; then source '%s'; fi\n", scriptPath, scriptPath))
-			f.Close()
-			cleanup = func() { os.RemoveAll(tmpDir) }
+			_, _ = f.WriteString("if [ -f ~/.zshrc ]; then source ~/.zshrc; fi\n")
+			_, _ = fmt.Fprintf(f, "export INVOKE_EXE='%s'\n", exePath)
+			_, _ = fmt.Fprintf(f, "if [ -f '%s' ]; then source '%s'; fi\n", scriptPath, scriptPath)
+			_ = f.Close()
+			cleanup = func() { _ = os.RemoveAll(tmpDir) }
 			env = append(env, "ZDOTDIR="+tmpDir)
+			// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command - Invoke runs the authenticated user's shell and commands by design
 			return exec.Command(shell), env, cleanup
 		}
 	}
 
+	// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command - Invoke runs the authenticated user's shell and commands by design
 	return exec.Command(shell), env, cleanup
 }
 

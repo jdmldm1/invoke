@@ -21,7 +21,7 @@ func withTempSSHKey(t *testing.T) {
 	t.Cleanup(func() {
 		sshKeyPath = oldPath
 		sshMachineKeyData = oldKey
-		os.RemoveAll(tempDir)
+		_ = os.RemoveAll(tempDir)
 	})
 }
 
